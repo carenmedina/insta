@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use App\Models\Profile;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
 
 class AuthController extends Controller
 {
@@ -23,13 +22,8 @@ class AuthController extends Controller
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
+            'last_seen' => now(),
         ]);
-
-        // si por alguna razón no se creó:
-        if (! $user || ! $user->id) {
-            Log::error('No se pudo crear el usuario', ['data' => $data]);
-            return response()->json(['message' => 'No se pudo crear el usuario'], 500);
-        }
 
         Profile::create([
             'user_id' => $user->id,
@@ -38,7 +32,7 @@ class AuthController extends Controller
 
         $token = $user->createToken('mobile')->plainTextToken;
 
-       return response()->json([
+        return response()->json([
             'user'  => $user->load('profile'),
             'token' => $token,
         ], 201);
@@ -47,22 +41,31 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $data = $request->validate([
-            'email'=>'required|email',
-            'password'=>'required'
+            'email' => 'required|email',
+            'password' => 'required'
         ]);
 
         $user = User::where('email', $data['email'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            return response()->json(['message'=>'Credenciales inválidas'], 401);
+        if (!$user || !Hash::check($data['password'], $user->password)) {
+            return response()->json(['message' => 'Credenciales inválidas'], 401);
         }
 
+        $user->update(['last_seen' => now()]);
+
         $token = $user->createToken('mobile')->plainTextToken;
-        return response()->json(['user'=>$user,'token'=>$token]);
+        return response()->json(['user' => $user, 'token' => $token]);
     }
 
     public function me(Request $request)
     {
+        $request->user()->update(['last_seen' => now()]);
         return $request->user()->load('profile');
+    }
+
+    public function goOffline(Request $request)
+    {
+        $request->user()->update(['last_seen' => now()->subMinutes(10)]);
+        return response()->json(['ok' => true]);
     }
 }

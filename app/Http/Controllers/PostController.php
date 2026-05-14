@@ -8,12 +8,16 @@ use Illuminate\Support\Facades\Storage;
 
 class PostController extends Controller
 {
-     public function index()
+    public function index(Request $request)
     {
-        // feed simple: últimos posts con user, profile, likes, comments
-        return Post::with(['user.profile', 'likes', 'comments.user.profile'])
+        $friendIds = $request->user()->friends()->pluck('users.id')->toArray();
+        $friendIds[] = $request->user()->id;
+
+        return Post::with(['user.profile', 'likes'])
+            ->withCount('comments')
+            ->whereIn('user_id', $friendIds)
             ->latest()
-            ->paginate(20);
+            ->paginate(10);
     }
 
     public function store(Request $request)
